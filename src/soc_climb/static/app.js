@@ -3,6 +3,13 @@ const state = {
   graph: { people: [], edges: [] },
   selectedNodeId: null,
   selectedEdge: null,
+  vcModeEnabled: true,
+  activeIntroPathKey: null,
+  meetingPrepByPersonId: {},
+  meetingPrepLoadingPersonId: null,
+  meetingPrepErrorByPersonId: {},
+  meetingPrepPathLookup: {},
+  pinnedIntroPathKey: null,
   toastTimer: null,
   selectedImageFile: null,
   selectedImageUrl: null,
@@ -26,6 +33,14 @@ const extractNameInput = document.getElementById("extract-name-input");
 const webSearchToggle = document.getElementById("web-search-toggle");
 const extractImageBtn = document.getElementById("extract-image-btn");
 const cleanFieldsBtn = document.getElementById("clean-fields-btn");
+const vcModeToggle = document.getElementById("vc-mode-toggle");
+const meetingPrepPanel = document.getElementById("meeting-prep-panel");
+const meetingPrepStatus = document.getElementById("meeting-prep-status");
+const meetingPrepBody = document.getElementById("meeting-prep-body");
+const meetingCoreSummary = document.getElementById("meeting-core-summary");
+const meetingHistoryList = document.getElementById("meeting-history-list");
+const meetingInferredList = document.getElementById("meeting-inferred-list");
+const meetingPathList = document.getElementById("meeting-path-list");
 
 function init() {
   suppressDeprecatedConnectionUi();
@@ -44,6 +59,8 @@ function init() {
   imageFileInput.addEventListener("change", onImageFileChosen);
   extractImageBtn.addEventListener("click", onExtractImage);
   cleanFieldsBtn.addEventListener("click", onCleanFields);
+  vcModeToggle.addEventListener("change", onVcModeToggle);
+  state.vcModeEnabled = Boolean(vcModeToggle.checked);
 
   if (!window.cytoscape) {
     showToast("Cytoscape failed to load, so graph rendering is unavailable.", true);
@@ -88,6 +105,7 @@ function initGraph() {
         selector: "node",
         style: {
           label: "data(label)",
+          "font-family": "Copperplate, Palatino Linotype, Book Antiqua, serif",
           "font-size": 11,
           "font-weight": 700,
           "text-valign": "center",
@@ -101,40 +119,18 @@ function initGraph() {
         },
       },
       {
-        selector: "node.tier-1",
-        style: {
-          "background-color": "#ff1744",
-          "text-outline-color": "#ff1744",
-        },
-      },
-      {
-        selector: "node.tier-2",
-        style: {
-          "background-color": "#ff9100",
-          "text-outline-color": "#ff9100",
-        },
-      },
-      {
-        selector: "node.tier-3",
-        style: {
-          "background-color": "#ffea00",
-          color: "#161616",
-          "text-outline-color": "#ffea00",
-        },
-      },
-      {
-        selector: "node.tier-4",
-        style: {
-          "background-color": "#00e676",
-          color: "#0a1f16",
-          "text-outline-color": "#00e676",
-        },
-      },
-      {
         selector: "node:selected",
         style: {
           "border-width": 3,
           "border-color": "#facc15",
+        },
+      },
+      {
+        selector: "node.intro-path-node",
+        style: {
+          "border-width": 4,
+          "border-color": "#0d9488",
+          "border-opacity": 0.95,
         },
       },
       {
@@ -160,19 +156,33 @@ function initGraph() {
           "target-arrow-color": "#f59e0b",
         },
       },
+      {
+        selector: "edge.intro-path-edge",
+        style: {
+          "line-color": "#0d9488",
+          "target-arrow-color": "#0d9488",
+          width: 6,
+          opacity: 1,
+        },
+      },
     ],
   });
 
   state.cy.on("tap", "node", (event) => {
     state.selectedNodeId = event.target.id();
     state.selectedEdge = null;
+    clearIntroPathHighlight();
+    state.pinnedIntroPathKey = null;
     edgeDetails.classList.add("hidden");
     renderSelectedPerson();
+    void loadMeetingPrepForSelected();
   });
 
   state.cy.on("tap", "edge", (event) => {
     state.selectedEdge = event.target.data();
     state.selectedNodeId = null;
+    clearIntroPathHighlight();
+    state.pinnedIntroPathKey = null;
     renderSelectedPerson();
     renderSelectedEdge();
   });
@@ -183,6 +193,8 @@ function initGraph() {
     }
     state.selectedNodeId = null;
     state.selectedEdge = null;
+    clearIntroPathHighlight();
+    state.pinnedIntroPathKey = null;
     edgeDetails.classList.add("hidden");
     renderSelectedPerson();
   });
@@ -195,6 +207,7 @@ async function refreshGraph() {
     renderGraph();
     renderSelectedPerson();
     renderSelectedEdge();
+    void loadMeetingPrepForSelected({ force: true });
   } catch (error) {
     showToast(error.message, true);
   }
@@ -209,9 +222,7 @@ function renderGraph() {
     data: {
       id: person.id,
       label: person.name || person.id,
-      tier: person.tier,
     },
-    classes: tierClass(person.tier),
   }));
 
   const edgeElements = state.graph.edges.map((edge) => ({
@@ -249,6 +260,8 @@ function renderGraph() {
       selectedNode.select();
     } else {
       state.selectedNodeId = null;
+      clearIntroPathHighlight();
+      state.pinnedIntroPathKey = null;
     }
   }
 
@@ -267,20 +280,24 @@ function renderSelectedPerson() {
   if (!state.selectedNodeId) {
     personDetailsEmpty.classList.remove("hidden");
     personDetailsContent.classList.add("hidden");
+    renderMeetingPrep();
     return;
   }
 
   const person = state.graph.people.find((candidate) => candidate.id === state.selectedNodeId);
   if (!person) {
     state.selectedNodeId = null;
-    personDetailsEmpty.classList.remove("hidden");
-    personDetailsContent.classList.add("hidden");
+    clearIntroPathHighlight();
+    state.pinnedIntroPathKey = null;
+    renderSelectedPerson();
     return;
   }
 
   personDetailsEmpty.classList.add("hidden");
   personDetailsContent.classList.remove("hidden");
+  deletePersonBtn.classList.remove("hidden");
   personSummary.textContent = formatPersonSummary(person);
+  renderMeetingPrep();
 }
 
 function renderSelectedEdge() {
@@ -289,8 +306,264 @@ function renderSelectedEdge() {
     return;
   }
   const direction = state.selectedEdge.symmetric ? "<->" : "->";
-  edgeSummary.textContent = `${state.selectedEdge.source} ${direction} ${state.selectedEdge.target} | weight: ${state.selectedEdge.weight}`;
+  edgeSummary.textContent = `${state.selectedEdge.source} ${direction} ${state.selectedEdge.target} | distance: ${state.selectedEdge.weight}`;
   edgeDetails.classList.remove("hidden");
+}
+
+function onVcModeToggle(event) {
+  state.vcModeEnabled = Boolean(event.target?.checked);
+  renderSelectedPerson();
+  if (state.selectedNodeId) {
+    void loadMeetingPrepForSelected();
+  }
+}
+
+async function loadMeetingPrepForSelected({ force = false } = {}) {
+  const personId = state.selectedNodeId;
+  if (!personId) {
+    renderMeetingPrep();
+    return;
+  }
+  if (!force && state.meetingPrepByPersonId[personId]) {
+    renderMeetingPrep();
+    return;
+  }
+
+  state.meetingPrepLoadingPersonId = personId;
+  delete state.meetingPrepErrorByPersonId[personId];
+  renderMeetingPrep();
+
+  try {
+    const payload = await requestJson(
+      "GET",
+      `/api/meeting-prep/${encodeURIComponent(personId)}?top_n=5`,
+    );
+    state.meetingPrepByPersonId[personId] = payload;
+    delete state.meetingPrepErrorByPersonId[personId];
+  } catch (error) {
+    state.meetingPrepErrorByPersonId[personId] = error.message || "Meeting prep request failed.";
+  } finally {
+    if (state.meetingPrepLoadingPersonId === personId) {
+      state.meetingPrepLoadingPersonId = null;
+    }
+    renderMeetingPrep();
+  }
+}
+
+function renderMeetingPrep() {
+  const shouldShowPanel = Boolean(state.selectedNodeId) && state.vcModeEnabled;
+  if (!shouldShowPanel) {
+    meetingPrepPanel.classList.add("hidden");
+    meetingPrepBody.classList.add("hidden");
+    meetingPrepStatus.textContent = "";
+    clearMeetingPrepLists();
+    clearIntroPathHighlight();
+    state.meetingPrepPathLookup = {};
+    state.pinnedIntroPathKey = null;
+    return;
+  }
+
+  meetingPrepPanel.classList.remove("hidden");
+
+  const personId = state.selectedNodeId;
+  const payload = state.meetingPrepByPersonId[personId];
+  const loading = state.meetingPrepLoadingPersonId === personId;
+  const errorMessage = state.meetingPrepErrorByPersonId[personId];
+
+  if (!payload && loading) {
+    meetingPrepStatus.textContent = "Loading meeting prep...";
+    meetingPrepBody.classList.add("hidden");
+    clearMeetingPrepLists();
+    return;
+  }
+
+  if (!payload && errorMessage) {
+    meetingPrepStatus.textContent = `Meeting prep unavailable: ${errorMessage}`;
+    meetingPrepBody.classList.add("hidden");
+    clearMeetingPrepLists();
+    clearIntroPathHighlight();
+    state.meetingPrepPathLookup = {};
+    state.pinnedIntroPathKey = null;
+    return;
+  }
+
+  if (!payload) {
+    meetingPrepStatus.textContent = "Meeting prep is not loaded yet.";
+    meetingPrepBody.classList.add("hidden");
+    clearMeetingPrepLists();
+    return;
+  }
+
+  meetingPrepStatus.textContent = loading ? "Refreshing meeting prep..." : "";
+  meetingPrepBody.classList.remove("hidden");
+
+  const person = payload.person || {};
+  const stage = person.deal_stage || "n/a";
+  const lastContacted = payload.last_contacted || person.last_contacted || "n/a";
+  const nextAction = payload.next_action || person.next_action || "n/a";
+  meetingCoreSummary.textContent = `Stage: ${stage} | Last contacted: ${lastContacted} | Next action: ${nextAction}`;
+
+  const history = payload.history || {};
+  renderMeetingList(meetingHistoryList, [
+    `Schools: ${joinValues(history.schools)}`,
+    `Employers: ${joinValues(history.employers)}`,
+    `Org history: ${formatDecisionHistory(history.decision_nodes)}`,
+  ]);
+
+  const inferred = Array.isArray(payload.strongest_inferred_connections)
+    ? payload.strongest_inferred_connections
+    : [];
+  if (!inferred.length) {
+    renderMeetingList(meetingInferredList, ["No inferred connections found."]);
+  } else {
+    renderMeetingList(
+      meetingInferredList,
+      inferred.map((entry) => {
+        const label = entry.name ? `${entry.name} (${entry.person_id})` : entry.person_id;
+        return `${label} | distance: ${entry.distance} | signal: ${formatSharedSignal(entry.shared_signal)}`;
+      }),
+    );
+  }
+
+  renderMeetingPaths(Array.isArray(payload.intro_paths) ? payload.intro_paths : []);
+}
+
+function clearMeetingPrepLists() {
+  meetingCoreSummary.textContent = "";
+  meetingHistoryList.innerHTML = "";
+  meetingInferredList.innerHTML = "";
+  meetingPathList.innerHTML = "";
+}
+
+function renderMeetingList(listElement, items) {
+  listElement.innerHTML = "";
+  for (const text of items) {
+    const item = document.createElement("li");
+    item.textContent = text;
+    listElement.appendChild(item);
+  }
+}
+
+function renderMeetingPaths(paths) {
+  meetingPathList.innerHTML = "";
+  state.meetingPrepPathLookup = {};
+
+  if (!paths.length) {
+    const emptyItem = document.createElement("li");
+    emptyItem.textContent = "No intro paths available.";
+    meetingPathList.appendChild(emptyItem);
+    clearIntroPathHighlight();
+    state.pinnedIntroPathKey = null;
+    return;
+  }
+
+  paths.forEach((path, index) => {
+    const pathKey = `${state.selectedNodeId}:${index}:${path.target_id || "target"}`;
+    state.meetingPrepPathLookup[pathKey] = path;
+
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "meeting-path-button";
+    button.dataset.pathKey = pathKey;
+
+    const targetLabel = path.target_name ? `${path.target_name} (${path.target_id})` : path.target_id;
+    const nodeIds = Array.isArray(path.node_ids) ? path.node_ids : [];
+    const hops = Number.isFinite(path.hops) ? path.hops : Math.max(0, nodeIds.length - 1);
+    button.textContent = `${index + 1}. ${targetLabel} | ${nodeIds.join(" -> ")} | hops: ${hops}`;
+
+    button.addEventListener("mouseenter", () => {
+      highlightIntroPath(pathKey);
+    });
+    button.addEventListener("mouseleave", () => {
+      if (state.pinnedIntroPathKey && state.meetingPrepPathLookup[state.pinnedIntroPathKey]) {
+        highlightIntroPath(state.pinnedIntroPathKey);
+      } else {
+        clearIntroPathHighlight();
+      }
+    });
+    button.addEventListener("click", () => {
+      if (state.pinnedIntroPathKey === pathKey) {
+        state.pinnedIntroPathKey = null;
+        clearIntroPathHighlight();
+      } else {
+        state.pinnedIntroPathKey = pathKey;
+        highlightIntroPath(pathKey);
+      }
+      syncPinnedPathButtons();
+    });
+
+    item.appendChild(button);
+    meetingPathList.appendChild(item);
+  });
+
+  if (state.pinnedIntroPathKey && state.meetingPrepPathLookup[state.pinnedIntroPathKey]) {
+    highlightIntroPath(state.pinnedIntroPathKey);
+  } else {
+    state.pinnedIntroPathKey = null;
+    clearIntroPathHighlight();
+  }
+  syncPinnedPathButtons();
+}
+
+function syncPinnedPathButtons() {
+  for (const button of meetingPathList.querySelectorAll(".meeting-path-button")) {
+    button.classList.toggle("is-pinned", button.dataset.pathKey === state.pinnedIntroPathKey);
+  }
+}
+
+function highlightIntroPath(pathKey) {
+  if (pathKey === state.activeIntroPathKey) {
+    return;
+  }
+  const path = state.meetingPrepPathLookup[pathKey];
+  if (!path || !state.cy) {
+    clearIntroPathHighlight();
+    return;
+  }
+
+  clearIntroPathHighlight();
+
+  const nodeIds = Array.isArray(path.node_ids) ? path.node_ids : [];
+  for (const nodeId of nodeIds) {
+    const node = state.cy.getElementById(nodeId);
+    if (node.nonempty()) {
+      node.addClass("intro-path-node");
+    }
+  }
+
+  for (let index = 0; index < nodeIds.length - 1; index += 1) {
+    const source = nodeIds[index];
+    const target = nodeIds[index + 1];
+    highlightPathEdge(source, target);
+  }
+  state.activeIntroPathKey = pathKey;
+}
+
+function highlightPathEdge(source, target) {
+  if (!state.cy) {
+    return;
+  }
+  const matchingEdges = state.cy.edges().filter((edge) => {
+    const edgeSource = edge.data("source");
+    const edgeTarget = edge.data("target");
+    return (
+      (edgeSource === source && edgeTarget === target) ||
+      (edgeSource === target && edgeTarget === source)
+    );
+  });
+  if (matchingEdges.length > 0) {
+    matchingEdges.addClass("intro-path-edge");
+  }
+}
+
+function clearIntroPathHighlight() {
+  if (!state.cy) {
+    return;
+  }
+  state.activeIntroPathKey = null;
+  state.cy.nodes().removeClass("intro-path-node");
+  state.cy.edges().removeClass("intro-path-edge");
 }
 
 async function onSubmitPerson(event) {
@@ -545,18 +818,97 @@ function applyCleanedFields(fields) {
 
 function formatPersonSummary(person) {
   const name = person.name ? `${person.name} (${person.id})` : person.id;
-  const location = person.location || "unknown location";
-  const tier = person.tier ?? "n/a";
-  const dependency = person.dependency_weight ?? "n/a";
-  return `${name} | location: ${location} | tier: ${tier} | dependency: ${dependency}`;
+  const role = currentRoleLabel(person);
+  const background = compactBackgroundLabel(person);
+  const stage = person.deal_stage || "n/a";
+  const lastContacted = person.last_contacted || "n/a";
+  const nextAction = person.next_action || "n/a";
+  return `Name: ${name}\nRole/Affiliation: ${role}\nBackground: ${background}\nDeal stage: ${stage}\nLast contacted: ${lastContacted}\nNext action: ${nextAction}`;
 }
 
-function tierClass(tier) {
-  const parsedTier = Number(tier);
-  if (!Number.isInteger(parsedTier) || parsedTier < 1 || parsedTier > 4) {
-    return "";
+function currentRoleLabel(person) {
+  const decisionNodes = Array.isArray(person.decision_nodes) ? person.decision_nodes : [];
+  if (decisionNodes.length === 0) {
+    return "n/a";
   }
-  return `tier-${parsedTier}`;
+
+  const activeNode =
+    decisionNodes.find((entry) => entry?.end === null || entry?.end === "") || decisionNodes[0];
+  const org = activeNode?.org || "";
+  const role = activeNode?.role || "";
+  if (org && role) {
+    return `${role} at ${org}`;
+  }
+  if (org) {
+    return org;
+  }
+  if (role) {
+    return role;
+  }
+  return "n/a";
+}
+
+function compactBackgroundLabel(person) {
+  const schools = joinValues(person.schools);
+  const employers = joinValues(person.employers);
+  return `schools ${schools}; employers ${employers}`;
+}
+
+function joinValues(values) {
+  if (!Array.isArray(values) || values.length === 0) {
+    return "n/a";
+  }
+  return values.join(", ");
+}
+
+function formatDecisionHistory(decisionNodes) {
+  if (!Array.isArray(decisionNodes) || decisionNodes.length === 0) {
+    return "n/a";
+  }
+  const labels = decisionNodes
+    .map((node) => {
+      const org = node?.org || "";
+      const role = node?.role || "";
+      const start = node?.start || "";
+      const end = node?.end || "present";
+      if (!org && !role) {
+        return "";
+      }
+      const roleLabel = role ? ` (${role})` : "";
+      const dateLabel = start ? ` ${start} to ${end}` : "";
+      return `${org}${roleLabel}${dateLabel}`.trim();
+    })
+    .filter((entry) => entry.length > 0);
+  return labels.length ? labels.join("; ") : "n/a";
+}
+
+function formatSharedSignal(sharedSignal) {
+  if (!sharedSignal || typeof sharedSignal !== "object") {
+    return "none";
+  }
+
+  const parts = [];
+  const schoolText = joinValues(sharedSignal.schools);
+  if (schoolText !== "n/a") {
+    parts.push(`schools: ${schoolText}`);
+  }
+  const employerText = joinValues(sharedSignal.employers);
+  if (employerText !== "n/a") {
+    parts.push(`employers: ${employerText}`);
+  }
+  const ecosystemText = joinValues(sharedSignal.ecosystems);
+  if (ecosystemText !== "n/a") {
+    parts.push(`ecosystems: ${ecosystemText}`);
+  }
+  const orgText = joinValues(sharedSignal.decision_orgs);
+  if (orgText !== "n/a") {
+    parts.push(`org overlap: ${orgText}`);
+  }
+  if (sharedSignal.location_match) {
+    parts.push("same location");
+  }
+
+  return parts.length ? parts.join(" | ") : "none";
 }
 
 function trimOrEmpty(value) {

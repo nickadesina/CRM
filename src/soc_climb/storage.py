@@ -97,6 +97,9 @@ def save_graph_csv(
                 "ecosystems",
                 "family_friends_links",
                 "notes",
+                "deal_stage",
+                "last_contacted",
+                "next_action",
             ],
         )
         writer.writeheader()
@@ -122,6 +125,11 @@ def save_graph_csv(
                         [link.__dict__ for link in person.family_friends_links]
                     ),
                     "notes": person.notes,
+                    "deal_stage": person.deal_stage or "",
+                    "last_contacted": (
+                        person.last_contacted.isoformat() if person.last_contacted else ""
+                    ),
+                    "next_action": person.next_action or "",
                 }
             )
     with edges_file.open("w", newline="", encoding="utf-8") as handle:
@@ -176,6 +184,9 @@ def load_graph_csv(
                             list_delimiter=list_delimiter,
                         ),
                         notes=row.get("notes") or "",
+                        deal_stage=row.get("deal_stage") or None,
+                        last_contacted=row.get("last_contacted") or None,
+                        next_action=row.get("next_action") or None,
                     )
                 )
     edge_rows: List[tuple[str, str, float, Dict[str, float]]] = []

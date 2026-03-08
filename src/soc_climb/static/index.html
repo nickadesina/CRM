@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Soc Climb Studio</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20260213-clean-button" />
+    <title>Meeting Prep Graph</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20260224-demo-polish" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <div>
-          <h1>Soc Climb Studio</h1>
-          <p>View the social graph and manage people and ties.</p>
+          <h1>Meeting Prep Graph</h1>
+          <p>Graph-based context for intro routing and meeting preparation.</p>
         </div>
         <button id="refresh-btn" class="btn btn-secondary">Refresh Graph</button>
       </header>
@@ -26,6 +26,43 @@
         </section>
 
         <aside class="sidebar">
+          <section class="card" id="person-details-card">
+            <h2>Person Details</h2>
+            <label class="switch-row">
+              <span class="switch-label">Meeting Prep</span>
+              <span class="switch-control">
+                <input id="vc-mode-toggle" type="checkbox" checked />
+                <span class="switch-slider" aria-hidden="true"></span>
+              </span>
+            </label>
+            <div id="person-details-empty">
+              <p>Select a person to view details.</p>
+            </div>
+            <div id="person-details-content" class="hidden">
+              <p id="person-summary"></p>
+              <section id="meeting-prep-panel" class="meeting-prep hidden">
+                <h3>Meeting Prep</h3>
+                <p id="meeting-prep-status" class="meeting-prep-status"></p>
+                <div id="meeting-prep-body" class="hidden">
+                  <p id="meeting-core-summary"></p>
+                  <div class="meeting-columns">
+                    <div>
+                      <h4>Network Context</h4>
+                      <ul id="meeting-history-list" class="meeting-list"></ul>
+                    </div>
+                    <div>
+                      <h4>Strongest Inferred Connections</h4>
+                      <ul id="meeting-inferred-list" class="meeting-list"></ul>
+                    </div>
+                  </div>
+                  <h4>Warm Intro Paths</h4>
+                  <ul id="meeting-path-list" class="meeting-list meeting-path-list"></ul>
+                </div>
+              </section>
+              <button id="delete-person-btn" class="btn btn-danger">Delete Person</button>
+            </div>
+          </section>
+
           <section class="card">
             <h2>Add / Update Person</h2>
             <form id="add-person-form" class="stack-form">
@@ -40,14 +77,6 @@
               <label>
                 Location
                 <input type="text" name="location" />
-              </label>
-              <label>
-                Tier (1-4)
-                <input type="number" name="tier" min="1" max="4" />
-              </label>
-              <label>
-                Dependency Weight (1-5)
-                <input type="number" name="dependency_weight" min="1" max="5" value="3" />
               </label>
               <label>
                 Schools (comma-separated)
@@ -132,31 +161,12 @@
             <button id="clean-fields-btn" class="btn btn-secondary" type="button">Clean Fields</button>
           </section>
 
-          <section class="card">
-            <h2>Notes</h2>
-            <p>
-              Manual Add/Delete Connection is currently deprecated and disabled. We may reopen it
-              in a future update.
-            </p>
-            <p>For now, adding people is expected to auto-populate and auto-connect the graph.</p>
-          </section>
-
-          <section class="card" id="person-details-card">
-            <h2>Person Details</h2>
-            <div id="person-details-empty">
-              <p>Select a node in the graph to inspect details.</p>
-            </div>
-            <div id="person-details-content" class="hidden">
-              <p id="person-summary"></p>
-              <button id="delete-person-btn" class="btn btn-danger">Delete Person</button>
-            </div>
-          </section>
         </aside>
       </main>
     </div>
 
     <div id="toast" class="toast hidden"></div>
-    <script src="https://unpkg.com/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
-    <script src="/static/app.js?v=20260213-clean-button" type="module"></script>
+    <script src="/static/vendor/cytoscape.min.js"></script>
+    <script src="/static/app.js?v=20260224-demo-polish" type="module"></script>
   </body>
 </html>

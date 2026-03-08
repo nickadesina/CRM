@@ -41,6 +41,9 @@ class PersonNode:
     ecosystems: List[str] = field(default_factory=list)
     family_friends_links: List[FamilyFriendLink] = field(default_factory=list)
     notes: str = ""
+    deal_stage: str | None = None
+    last_contacted: date | None = None
+    next_action: str | None = None
 
     def __post_init__(self) -> None:
         self.decision_nodes = [
@@ -51,6 +54,9 @@ class PersonNode:
             link if isinstance(link, FamilyFriendLink) else FamilyFriendLink(**link)
             for link in self.family_friends_links
         ]
+        self.deal_stage = _coerce_optional_string(self.deal_stage, "deal_stage")
+        self.last_contacted = _coerce_optional_date(self.last_contacted, "last_contacted")
+        self.next_action = _coerce_optional_string(self.next_action, "next_action")
         if self.tier is not None and not 1 <= self.tier <= 4:
             raise ValueError(f"tier must be between 1 and 4, got {self.tier!r}")
         if not 1 <= self.dependency_weight <= 5:
@@ -68,7 +74,11 @@ class PersonNode:
     def to_dict(self) -> Dict[str, object]:
         """Return a serialisable representation."""
 
-        return asdict(self)
+        payload = asdict(self)
+        payload["last_contacted"] = (
+            self.last_contacted.isoformat() if self.last_contacted is not None else None
+        )
+        return payload
 
     @classmethod
     def from_dict(cls, payload: Dict[str, object]) -> "PersonNode":
@@ -123,6 +133,31 @@ def _coerce_decision_node(node: DecisionNode | Dict[str, object]) -> DecisionNod
     payload = dict(node)
     payload.pop("scope", None)
     return DecisionNode(**payload)
+
+
+def _coerce_optional_string(value: object, field_name: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a string, got {value!r}")
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _coerce_optional_date(value: object, field_name: str) -> date | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        try:
+            return date.fromisoformat(cleaned)
+        except ValueError as exc:
+            raise ValueError(f"{field_name} must be an ISO date string, got {value!r}") from exc
+    raise ValueError(f"{field_name} must be a date or ISO date string, got {value!r}")
 
 
 def _coerce_family_friends_links(

@@ -1,11 +1,28 @@
 :root {
-  --bg-top: #f9f5e8;
-  --bg-bottom: #d7f0ea;
-  --panel: rgba(255, 255, 255, 0.88);
-  --panel-border: rgba(28, 37, 33, 0.14);
-  --ink: #132221;
+  --font-display: "Canela", "Noe Display", "Didot", "Garamond", serif;
+  --font-body: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+  --font-mono: "Berkeley Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  --bg-charcoal: #e3ece7;
+  --bg-deep-green: #d5e4dc;
+  --bg-ink: #eef4f1;
+
+  --panel: rgba(255, 255, 255, 0.95);
+  --panel-strong: rgba(255, 255, 255, 0.98);
+  --panel-border: rgba(13, 54, 45, 0.16);
+
+  --ink: #172520;
+  --ink-soft: rgba(23, 37, 32, 0.72);
+  --ink-muted: rgba(23, 37, 32, 0.54);
+
   --accent: #0f766e;
   --accent-strong: #0b5a53;
+  --accent-hot: #e6a23a;
+  --accent-soft: rgba(13, 107, 94, 0.14);
+
+  --gold: #a88f56;
+  --gold-soft: rgba(168, 143, 86, 0.18);
+
   --danger: #b42318;
   --danger-strong: #8f1f15;
 }
@@ -17,18 +34,51 @@
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: "Avenir Next", "Trebuchet MS", "Segoe UI", sans-serif;
+  font-family: var(--font-body);
   color: var(--ink);
   background:
-    radial-gradient(circle at 10% 20%, rgba(255, 227, 168, 0.45), transparent 36%),
-    radial-gradient(circle at 85% 15%, rgba(129, 200, 190, 0.45), transparent 38%),
-    linear-gradient(135deg, var(--bg-top), var(--bg-bottom));
+    radial-gradient(circle at 12% 18%, rgba(168, 143, 86, 0.14), transparent 34%),
+    radial-gradient(circle at 84% 14%, rgba(22, 120, 103, 0.17), transparent 42%),
+    radial-gradient(circle at 72% 86%, rgba(230, 162, 58, 0.12), transparent 33%),
+    linear-gradient(132deg, var(--bg-charcoal), var(--bg-deep-green) 48%, var(--bg-ink));
+}
+
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+body::before {
+  background-image:
+    repeating-linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.09) 0,
+      rgba(255, 255, 255, 0.09) 1px,
+      transparent 1px,
+      transparent 24px
+    );
+  opacity: 0.36;
+}
+
+body::after {
+  opacity: 0.12;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.72'/%3E%3C/svg%3E");
 }
 
 .app-shell {
   max-width: 1600px;
   margin: 0 auto;
-  padding: 1.25rem;
+  padding: 1.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 20px;
+  box-shadow:
+    0 20px 46px rgba(11, 38, 31, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.44);
 }
 
 .topbar {
@@ -41,13 +91,19 @@ body {
 
 .topbar h1 {
   margin: 0;
-  font-size: clamp(1.5rem, 2.4vw, 2.2rem);
-  letter-spacing: 0.01em;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 2.6vw, 2.7rem);
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  color: #1f322c;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .topbar p {
   margin: 0.35rem 0 0;
-  opacity: 0.82;
+  color: rgba(34, 54, 47, 0.75);
+  font-size: 0.96rem;
+  letter-spacing: 0.01em;
 }
 
 .layout {
@@ -59,12 +115,24 @@ body {
 .graph-panel {
   position: relative;
   min-height: 75vh;
-  border: 1px solid var(--panel-border);
+  border: 1px solid rgba(13, 54, 45, 0.16);
   border-radius: 18px;
-  background: var(--panel);
-  backdrop-filter: blur(9px);
-  box-shadow: 0 10px 32px rgba(16, 32, 27, 0.12);
+  background:
+    linear-gradient(166deg, rgba(253, 254, 253, 0.97), rgba(243, 249, 246, 0.9)),
+    radial-gradient(circle at 84% 8%, rgba(16, 133, 109, 0.08), transparent 50%);
+  box-shadow:
+    0 16px 32px rgba(8, 26, 21, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7);
   overflow: hidden;
+}
+
+.graph-panel::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 13px;
+  border: 1px solid rgba(168, 143, 86, 0.2);
+  pointer-events: none;
 }
 
 #graph {
@@ -79,23 +147,38 @@ body {
 }
 
 .card {
+  position: relative;
   border: 1px solid var(--panel-border);
   border-radius: 16px;
   background: var(--panel);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 24px rgba(21, 44, 38, 0.09);
+  box-shadow:
+    0 10px 22px rgba(6, 22, 17, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.64);
   padding: 0.95rem;
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 12px;
+  border: 1px solid var(--gold-soft);
+  pointer-events: none;
 }
 
 .card h2,
 .card h3 {
   margin: 0 0 0.7rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.012em;
 }
 
 .image-dropzone {
-  border: 2px dashed rgba(15, 118, 110, 0.5);
+  border: 1px dashed rgba(13, 107, 94, 0.6);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.76);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(243, 250, 247, 0.86));
   padding: 0.85rem;
   text-align: center;
   font-weight: 600;
@@ -103,8 +186,8 @@ body {
 }
 
 .image-dropzone.drag-over {
-  border-color: #0f766e;
-  background: rgba(207, 246, 240, 0.72);
+  border-color: var(--accent);
+  background: rgba(214, 244, 237, 0.78);
 }
 
 .file-picker-label {
@@ -116,7 +199,7 @@ body {
   border: 1px solid rgba(18, 31, 29, 0.2);
   border-radius: 12px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .image-preview-wrap img {
@@ -134,28 +217,31 @@ body {
 label {
   display: grid;
   gap: 0.28rem;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  letter-spacing: 0.01em;
 }
 
 input,
 textarea {
   width: 100%;
-  border: 1px solid rgba(26, 48, 44, 0.26);
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.94);
-  padding: 0.5rem 0.55rem;
+  border: 1px solid rgba(16, 57, 48, 0.26);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.97);
+  padding: 0.52rem 0.58rem;
   color: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 textarea {
   resize: vertical;
   min-height: 2.4rem;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 input:focus,
 textarea:focus {
-  outline: 2px solid rgba(15, 118, 110, 0.32);
+  outline: 2px solid rgba(13, 107, 94, 0.26);
   outline-offset: 1px;
 }
 
@@ -202,9 +288,9 @@ textarea:focus {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  border: 1px solid rgba(23, 47, 43, 0.22);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.95), rgba(223, 236, 232, 0.92));
-  box-shadow: inset 0 1px 2px rgba(19, 34, 33, 0.12);
+  border: 1px solid rgba(22, 54, 46, 0.24);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.95), rgba(226, 238, 233, 0.92));
+  box-shadow: inset 0 1px 2px rgba(19, 34, 33, 0.1);
   transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
@@ -222,7 +308,7 @@ textarea:focus {
 }
 
 .switch-control input:checked + .switch-slider {
-  border-color: rgba(11, 90, 83, 0.65);
+  border-color: rgba(8, 66, 56, 0.72);
   background: linear-gradient(160deg, var(--accent), var(--accent-strong));
 }
 
@@ -231,22 +317,27 @@ textarea:focus {
 }
 
 .switch-control input:focus-visible + .switch-slider {
-  outline: 2px solid rgba(15, 118, 110, 0.34);
+  outline: 2px solid rgba(13, 107, 94, 0.32);
   outline-offset: 2px;
 }
 
 .btn {
-  border: 1px solid transparent;
+  border: 1px solid rgba(8, 66, 56, 0.5);
   border-radius: 10px;
-  padding: 0.55rem 0.7rem;
+  padding: 0.56rem 0.76rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.015em;
   background: linear-gradient(160deg, var(--accent), var(--accent-strong));
   color: #fff;
-  font-weight: 600;
   cursor: pointer;
+  box-shadow: 0 8px 18px rgba(4, 26, 21, 0.24);
+  transition: filter 160ms ease, transform 160ms ease, box-shadow 180ms ease;
 }
 
 .btn:hover {
-  filter: brightness(1.05);
+  filter: brightness(1.08) saturate(1.08);
+  box-shadow: 0 10px 22px rgba(4, 26, 21, 0.28);
 }
 
 .btn:active {
@@ -254,13 +345,15 @@ textarea:focus {
 }
 
 .btn-secondary {
-  background: #ffffff;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(241, 245, 243, 0.94));
   border-color: rgba(18, 31, 29, 0.2);
   color: var(--ink);
+  box-shadow: 0 4px 10px rgba(6, 22, 17, 0.12);
 }
 
 .btn-danger {
   background: linear-gradient(160deg, var(--danger), var(--danger-strong));
+  border-color: rgba(111, 22, 14, 0.55);
 }
 
 .quality-list {
@@ -278,7 +371,7 @@ textarea:focus {
   gap: 0.5rem;
   border: 1px solid rgba(27, 39, 36, 0.14);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.84);
   padding: 0.35rem 0.45rem;
 }
 
@@ -312,13 +405,87 @@ textarea:focus {
   width: min(320px, calc(100% - 1.6rem));
   border-radius: 13px;
   border: 1px solid var(--panel-border);
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.95);
   padding: 0.75rem;
-  box-shadow: 0 8px 24px rgba(18, 31, 29, 0.2);
+  box-shadow: 0 6px 14px rgba(6, 22, 17, 0.12);
 }
 
 .edge-details h3 {
   margin-top: 0;
+}
+
+#person-summary {
+  margin: 0.55rem 0;
+  white-space: pre-line;
+  line-height: 1.42;
+}
+
+.meeting-prep {
+  margin: 0.8rem 0;
+  border: 1px solid rgba(18, 31, 29, 0.14);
+  border-radius: 12px;
+  background:
+    linear-gradient(160deg, rgba(236, 248, 244, 0.88), rgba(248, 252, 250, 0.84));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.46);
+  padding: 0.7rem;
+}
+
+.meeting-prep h3 {
+  margin: 0 0 0.45rem;
+}
+
+.meeting-prep h4 {
+  margin: 0.55rem 0 0.4rem;
+  font-size: 0.95rem;
+}
+
+.meeting-prep-status {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.meeting-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.meeting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.meeting-list li {
+  border: 1px solid rgba(18, 31, 29, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  padding: 0.36rem 0.45rem;
+  font-size: 0.88rem;
+}
+
+.meeting-path-button {
+  width: 100%;
+  border: 1px solid rgba(15, 118, 110, 0.32);
+  border-radius: 8px;
+  background: rgba(223, 245, 239, 0.94);
+  color: var(--ink);
+  text-align: left;
+  padding: 0.4rem 0.45rem;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.meeting-path-button:hover {
+  border-color: var(--accent-hot);
+}
+
+.meeting-path-button.is-pinned {
+  border-color: rgba(11, 90, 83, 0.68);
+  background: rgba(204, 238, 229, 0.96);
 }
 
 .toast {
@@ -330,7 +497,7 @@ textarea:focus {
   padding: 0.62rem 0.75rem;
   color: #fff;
   background: rgba(19, 34, 33, 0.92);
-  box-shadow: 0 8px 30px rgba(9, 17, 16, 0.26);
+  box-shadow: 0 8px 20px rgba(6, 22, 17, 0.2);
   z-index: 120;
 }
 
@@ -338,7 +505,7 @@ textarea:focus {
   display: none !important;
 }
 
-/* Fallback: keep deprecated manual connection controls hidden if stale markup loads. */
+/* Fallback: keep legacy manual connection controls hidden if stale markup loads. */
 #add-connection-form,
 #delete-edge-btn {
   display: none !important;
@@ -351,5 +518,9 @@ textarea:focus {
 
   .graph-panel {
     min-height: 62vh;
+  }
+
+  .meeting-columns {
+    grid-template-columns: 1fr;
   }
 }

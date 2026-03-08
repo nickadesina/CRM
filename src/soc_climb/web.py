@@ -108,6 +108,9 @@ class PersonPayload(BaseModel):
     ecosystems: List[str] = Field(default_factory=list)
     family_friends_links: List[FamilyFriendLinkPayload] = Field(default_factory=list)
     notes: str = ""
+    deal_stage: str | None = None
+    last_contacted: date | None = None
+    next_action: str | None = None
 
 
 class CleanFieldsPayload(BaseModel):
@@ -165,6 +168,9 @@ def create_app(snapshot_path: str | Path = "data/graph.json") -> FastAPI:
                 for node in payload.family_friends_links
             ],
             notes=payload.notes,
+            deal_stage=payload.deal_stage,
+            last_contacted=payload.last_contacted,
+            next_action=payload.next_action,
         )
         auto_edges = upsert_person_with_auto_edges(
             graph,
@@ -277,6 +283,39 @@ def create_app(snapshot_path: str | Path = "data/graph.json") -> FastAPI:
             return {"status": "not_found"}
         return result.as_dict()
 
+    @app.get("/api/meeting-prep/{person_id}")
+    def meeting_prep(
+        person_id: str,
+        top_n: int = Query(default=5, ge=1, le=10),
+    ) -> Dict[str, object]:
+        try:
+            graph.ensure_person(person_id)
+        except KeyError as exc:
+            _raise_graph_error(exc)
+
+        person = graph.get_person(person_id)
+        strongest_inferred = _strongest_inferred_connections(
+            graph,
+            person_id=person_id,
+            limit=top_n,
+        )
+        relevant_targets = [entry["person_id"] for entry in strongest_inferred]
+        intro_paths = _meeting_intro_paths(
+            graph,
+            source_id=person_id,
+            target_ids=relevant_targets,
+        )
+        return {
+            "person": _meeting_person_payload(person),
+            "history": _meeting_history_payload(person),
+            "strongest_inferred_connections": strongest_inferred,
+            "intro_paths": intro_paths,
+            "last_contacted": (
+                person.last_contacted.isoformat() if person.last_contacted else None
+            ),
+            "next_action": person.next_action,
+        }
+
     return app
 
 
@@ -345,6 +384,125 @@ def _raise_graph_error(exc: Exception) -> None:
         message = str(exc.args[0]) if exc.args else str(exc)
         raise HTTPException(status_code=404, detail=message) from exc
     raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _meeting_person_payload(person: PersonNode) -> Dict[str, object]:
+    return {
+        "id": person.id,
+        "name": person.name,
+        "location": person.location,
+        "tier": person.tier,
+        "dependency_weight": person.dependency_weight,
+        "deal_stage": person.deal_stage,
+        "last_contacted": person.last_contacted.isoformat() if person.last_contacted else None,
+        "next_action": person.next_action,
+        "notes": person.notes,
+    }
+
+
+def _meeting_history_payload(person: PersonNode) -> Dict[str, object]:
+    return {
+        "schools": list(person.schools),
+        "employers": list(person.employers),
+        "decision_nodes": [node.__dict__ for node in person.decision_nodes],
+    }
+
+
+def _strongest_inferred_connections(
+    graph: SocGraph,
+    *,
+    person_id: str,
+    limit: int,
+) -> List[Dict[str, object]]:
+    source = graph.get_person(person_id)
+    ranked: List[tuple[float, PersonNode]] = []
+    for target_id, distance in graph.adjacency.get(person_id, {}).items():
+        if target_id == person_id:
+            continue
+        target = graph.get_person(target_id)
+        if _is_explicit_tie(source, target):
+            continue
+        ranked.append((float(distance), target))
+
+    ranked.sort(key=lambda entry: (entry[0], entry[1].id))
+
+    connections: List[Dict[str, object]] = []
+    for distance, target in ranked[:limit]:
+        connections.append(
+            {
+                "person_id": target.id,
+                "name": target.name,
+                "distance": distance,
+                "shared_signal": _shared_signal_summary(source, target),
+            }
+        )
+    return connections
+
+
+def _meeting_intro_paths(
+    graph: SocGraph,
+    *,
+    source_id: str,
+    target_ids: List[str],
+) -> List[Dict[str, object]]:
+    intro_paths: List[Dict[str, object]] = []
+    seen_targets: set[str] = set()
+    for target_id in target_ids:
+        if target_id == source_id or target_id in seen_targets:
+            continue
+        seen_targets.add(target_id)
+        try:
+            result = dijkstra_shortest_path(graph, source_id, target_id)
+        except (KeyError, ValueError):
+            continue
+        if not result:
+            continue
+        target = graph.get_person(target_id)
+        intro_paths.append(
+            {
+                "target_id": target_id,
+                "target_name": target.name,
+                "node_ids": list(result.node_ids),
+                "hops": max(0, len(result.node_ids) - 1),
+                "path": result.as_dict(),
+            }
+        )
+    intro_paths.sort(
+        key=lambda entry: (
+            entry["path"]["total_cost"],
+            entry["hops"],
+            entry["target_id"],
+        )
+    )
+    return intro_paths
+
+
+def _shared_signal_summary(source: PersonNode, target: PersonNode) -> Dict[str, object]:
+    source_decision_orgs = {node.org for node in source.decision_nodes if node.org}
+    target_decision_orgs = {node.org for node in target.decision_nodes if node.org}
+    return {
+        "schools": sorted(set(source.schools) & set(target.schools)),
+        "employers": sorted(set(source.employers) & set(target.employers)),
+        "ecosystems": sorted(set(source.ecosystems) & set(target.ecosystems)),
+        "decision_orgs": sorted(source_decision_orgs & target_decision_orgs),
+        "location_match": bool(
+            source.location and target.location and source.location == target.location
+        ),
+    }
+
+
+def _is_explicit_tie(person_a: PersonNode, person_b: PersonNode) -> bool:
+    a_links = {
+        link.person_id
+        for link in (person_a.family_friends_links or [])
+        if isinstance(link.person_id, str) and link.person_id
+    }
+    b_links = {
+        link.person_id
+        for link in (person_b.family_friends_links or [])
+        if isinstance(link.person_id, str) and link.person_id
+    }
+    return person_b.id in a_links or person_a.id in b_links
 
 
 def _extract_person_fields_from_image(image_bytes: bytes, image_mime: str) -> Dict[str, object]:

@@ -16,7 +16,8 @@ from soc_climb import (
 
 CSV_HEADER = (
     "id,name,schools,employers,societies,location,tier,dependency_weight,"
-    "decision_nodes,platforms,ecosystems,family_friends_links,notes"
+    "decision_nodes,platforms,ecosystems,family_friends_links,notes,"
+    "deal_stage,last_contacted,next_action"
 )
 
 
@@ -30,6 +31,9 @@ def _build_graph() -> SocGraph:
             platforms={"linkedin": "alice"},
             societies={"leadership_club": 2},
             dependency_weight=2,
+            deal_stage="first_meeting",
+            last_contacted="2026-02-01",
+            next_action="request product metrics",
         )
     )
     graph.add_person(PersonNode(id="bob", employers=["OpenAI"]))
@@ -46,6 +50,9 @@ def test_json_round_trip(tmp_path: Path):
     assert loaded.get_edge_weight("alice", "bob") == graph.get_edge_weight("alice", "bob")
     assert loaded.get_person("alice").name == "Alice"
     assert loaded.get_person("alice").societies == {"leadership_club": 2}
+    assert loaded.get_person("alice").deal_stage == "first_meeting"
+    assert loaded.get_person("alice").last_contacted.isoformat() == "2026-02-01"
+    assert loaded.get_person("alice").next_action == "request product metrics"
 
 
 def test_csv_round_trip(tmp_path: Path):
@@ -58,6 +65,9 @@ def test_csv_round_trip(tmp_path: Path):
     assert loaded.get_edge_weight("alice", "bob") == graph.get_edge_weight("alice", "bob")
     assert loaded.get_person("alice").platforms == {"linkedin": "alice"}
     assert loaded.get_person("alice").societies == {"leadership_club": 2}
+    assert loaded.get_person("alice").deal_stage == "first_meeting"
+    assert loaded.get_person("alice").last_contacted.isoformat() == "2026-02-01"
+    assert loaded.get_person("alice").next_action == "request product metrics"
 
 
 def test_load_csv_rejects_non_finite_edge_weight(tmp_path: Path):
